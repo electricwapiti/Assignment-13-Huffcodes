@@ -11,4 +11,22 @@ class AppTest {
         App classUnderTest = new App();
         assertNotNull(classUnderTest.getGreeting(), "app should have a greeting");
     }
+
+    @Test void compressAndDecompressRoundTrip() {
+        String text = "Hello World";
+        App.CompressionResult res = App.compress(text);
+        assertNotNull(res);
+        assertNotNull(res.frequencies);
+        assertNotNull(res.codes);
+        assertNotNull(res.bitString);
+        // compressed string should be non-empty for non-empty input
+        assertFalse(res.bitString.isEmpty());
+
+        String decoded = App.decompress(res.bitString, res.frequencies, res.codes);
+        assertEquals(text, decoded);
+        // ensure codes include space and letters from input
+        assertTrue(res.codes.containsKey(' '));
+        assertTrue(res.codes.containsKey('H'));
+        assertTrue(res.codes.containsKey('e'));
+    }
 }

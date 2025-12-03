@@ -9,6 +9,147 @@ public class App {
     }
 
     public static void main(String[] args) {
-        System.out.println(new App().getGreeting());
+        java.util.Scanner scanner = new java.util.Scanner(System.in);
+        System.out.print("Enter the string to compress: ");
+        String text = scanner.nextLine();
+        scanner.close();
+        
+        System.out.println("Original text: \"" + text + "\"");
+        System.out.println();
+
+        CompressionResult res = compress(text);
+
+        // Print frequency table
+        System.out.println("=== Frequency Table ===");
+        System.out.printf("%-10s %-12s %-15s%n", "Symbol", "Frequency", "Code");
+        System.out.println("-".repeat(37));
+        for (char c : res.codes.keySet()) {
+            String symbol = c == ' ' ? "space" : String.valueOf(c);
+            int freq = res.frequencies.get(c);
+            String code = res.codes.get(c);
+            System.out.printf("%-10s %-12d %-15s%n", symbol, freq, code);
+        }
+        System.out.println();
+
+        // Print compressed string
+        System.out.println("=== Compressed Data ===");
+        System.out.println("Bit string: " + res.bitString);
+        System.out.println("Length: " + res.bitString.length() + " bits");
+        System.out.println();
+
+        // Decompress and verify
+        String decompressed = decompress(res.bitString, res.frequencies, res.codes);
+        System.out.println("=== Decompression Verification ===");
+        System.out.println("Decompressed: \"" + decompressed + "\"");
+        System.out.println("Match: " + text.equals(decompressed));
+    }
+
+    public static class CompressionResult {
+        public final java.util.Map<Character,Integer> frequencies;
+        public final java.util.Map<Character,String> codes;
+        public final String bitString;
+
+        public CompressionResult(java.util.Map<Character,Integer> frequencies, java.util.Map<Character,String> codes, String bitString) {
+            this.frequencies = frequencies;
+            this.codes = codes;
+            this.bitString = bitString;
+        }
+    }
+
+    private static class Node {
+        final int freq;
+        final Character ch; // null for internal
+        final Node left, right;
+
+        Node(int freq, Character ch, Node left, Node right) {
+            this.freq = freq;
+            this.ch = ch;
+            this.left = left;
+            this.right = right;
+        }
+
+        boolean isLeaf() { return ch != null; }
+    }
+
+    public static CompressionResult compress(String text) {
+        if (text == null) text = "";
+        java.util.Map<Character,Integer> freq = new java.util.HashMap<>();
+        for (char c : text.toCharArray()) {
+            freq.put(c, freq.getOrDefault(c, 0) + 1);
+        }
+
+        // build priority queue
+        java.util.PriorityQueue<Node> pq = new java.util.PriorityQueue<>(java.util.Comparator.comparingInt(n -> n.freq));
+        for (java.util.Map.Entry<Character,Integer> e : freq.entrySet()) {
+            pq.add(new Node(e.getValue(), e.getKey(), null, null));
+        }
+
+        if (pq.isEmpty()) {
+            return new CompressionResult(freq, new java.util.HashMap<>(), "");
+        }
+
+        // special-case single unique character
+        if (pq.size() == 1) {
+            Node only = pq.poll();
+            // give it code "0"
+            java.util.Map<Character,String> codes = new java.util.HashMap<>();
+            codes.put(only.ch, "0");
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < only.freq; i++) sb.append('0');
+            return new CompressionResult(freq, codes, sb.toString());
+        }
+
+        while (pq.size() > 1) {
+            Node a = pq.poll();
+            Node b = pq.poll();
+            Node parent = new Node(a.freq + b.freq, null, a, b);
+            pq.add(parent);
+        }
+
+        Node root = pq.poll();
+        java.util.Map<Character,String> codes = new java.util.HashMap<>();
+        buildCodes(root, new StringBuilder(), codes);
+
+        StringBuilder encoded = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            encoded.append(codes.get(c));
+        }
+
+        return new CompressionResult(freq, codes, encoded.toString());
+    }
+
+    private static void buildCodes(Node node, StringBuilder prefix, java.util.Map<Character,String> codes) {
+        if (node == null) return;
+        if (node.isLeaf()) {
+            codes.put(node.ch, prefix.length() == 0 ? "0" : prefix.toString());
+            return;
+        }
+        // left -> 0, right -> 1
+        prefix.append('0');
+        buildCodes(node.left, prefix, codes);
+        prefix.setLength(prefix.length() - 1);
+
+        prefix.append('1');
+        buildCodes(node.right, prefix, codes);
+        prefix.setLength(prefix.length() - 1);
+    }
+
+    public static String decompress(String bitString, java.util.Map<Character,Integer> frequencies, java.util.Map<Character,String> codes) {
+        if (bitString == null || bitString.isEmpty()) return "";
+        // Build reverse map from code -> char
+        java.util.Map<String,Character> rev = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Character,String> e : codes.entrySet()) rev.put(e.getValue(), e.getKey());
+
+        StringBuilder out = new StringBuilder();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < bitString.length(); i++) {
+            cur.append(bitString.charAt(i));
+            Character ch = rev.get(cur.toString());
+            if (ch != null) {
+                out.append(ch);
+                cur.setLength(0);
+            }
+        }
+        return out.toString();
     }
 }
